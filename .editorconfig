@@ -1,0 +1,18 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+indent_size = 4
+indent_style = space
+# The style of the official Kotlin coding conventions (https://kotlinlang.org/docs/coding-conventions.html).
+ktlint_code_style = intellij_idea
+max_line_length = 140
+# The conventions allow a signature on one line or one parameter per line; these rules would
+# collapse every multiline signature that fits in max_line_length, so the choice stays with the author.
+ktlint_standard_class-signature = disabled
+ktlint_standard_function-signature = disabled
