@@ -30,7 +30,8 @@ Packages are layered, and `ArchitectureTest` (Konsist) enforces the layers. Brea
 jd.mg.ships.tournament.api   tournament contract (Bot, Position, ShipPlacement, Shot, ...): depends on nothing
 battleships.bot              bots: depend on api only, split into subpackages:
   .core                      shared building blocks: board model (BoardKnowledge, BotGeometry, PlacementTable),
-                             fleet placement (FleetGenerators, RandomFleetPlanner), DensityScorer: depends on api
+                             fleet placement (FleetGenerators, RandomFleetPlanner), DensityScorer,
+                             BotErrorListener (bots report recovered errors; cli logs them): depends on api
   .posterior, .probability   one package per bot: depend on core, never on each other
 battleships.engine           rules, GameEngine, GuardedBot (timeouts), PlacementValidator: depends on api
 battleships.log              GameLogWriter (log file format): depends on api, engine
@@ -77,7 +78,7 @@ battleships.cli              composition root: Main, Cli, BotRegistry, Simulatio
 ## Deliverables (from the task spec)
 
 `battleships/` must contain `README.md` (how to run, **fully qualified tournament bot class**, list of
-source files to copy: `Bot.kt` + `battleships/bot/{core,posterior}/` (7 files).
+source files to copy: `Bot.kt` + `battleships/bot/{core,posterior}/` (9 files).
 Only `bot/probability/` is not needed. If a new file becomes a dependency of `PosteriorBot`,
 update the list. Benchmark-only helpers (`FleetProfile`, `PlannerFleetGenerator`) live in `cli`, not `bot`.), `AI_USAGE.md` (agent name
 and 1–2 real examples: prompt, how the result was verified, what was kept or changed), at least one

@@ -70,16 +70,12 @@ class UniformFleetGenerator(private val sweeps: Int = DEFAULT_SWEEPS) : FleetGen
 }
 
 private fun pickLegal(options: IntArray, blockedLo: Long, blockedHi: Long, random: Random): Int {
-    var legal = 0
-    for (id in options) if (isFree(id, blockedLo, blockedHi)) legal++
+    val legal = PlacementTable.countFree(options, blockedLo, blockedHi)
     if (legal == 0) return -1
     var skip = random.nextInt(legal)
     for (id in options) {
-        if (!isFree(id, blockedLo, blockedHi)) continue
+        if (!PlacementTable.isFree(id, blockedLo, blockedHi)) continue
         if (skip-- == 0) return id
     }
     error("unreachable")
 }
-
-private fun isFree(id: Int, blockedLo: Long, blockedHi: Long): Boolean =
-    PlacementTable.cellsLo[id] and blockedLo == 0L && PlacementTable.cellsHi[id] and blockedHi == 0L

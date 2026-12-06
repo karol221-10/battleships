@@ -90,7 +90,7 @@ class GameEngine(
                         }
                     }
 
-                    is Failed -> invalidMove(id, "placeShip threw ${call.error}")
+                    is Failed -> invalidMove(id, "placeShip threw ${call.error}", call.error)
                     TimedOut -> throw Forfeit(id, EndReason.TIMEOUT)
                 }
             }
@@ -114,7 +114,7 @@ class GameEngine(
 
                 when (val call = shooter.bot.call { onShotResult(shot) }) {
                     is Completed -> Unit
-                    is Failed -> invalidMove(shooterId, "onShotResult threw ${call.error}")
+                    is Failed -> invalidMove(shooterId, "onShotResult threw ${call.error}", call.error)
                     TimedOut -> throw Forfeit(shooterId, EndReason.TIMEOUT)
                 }
 
@@ -137,17 +137,17 @@ class GameEngine(
                         }
                     }
 
-                    is Failed -> invalidMove(id, "chooseShot threw ${call.error}")
+                    is Failed -> invalidMove(id, "chooseShot threw ${call.error}", call.error)
                     TimedOut -> throw Forfeit(id, EndReason.TIMEOUT)
                 }
             }
         }
 
-        private fun invalidMove(id: PlayerId, reason: String) {
+        private fun invalidMove(id: PlayerId, reason: String, cause: Throwable? = null) {
             val player = players.getValue(id)
             player.invalidMoves++
             player.invalidStreak++
-            listener.onEvent(GameEvent.InvalidMove(id, reason))
+            listener.onEvent(GameEvent.InvalidMove(id, reason, cause))
             if (player.invalidStreak >= config.maxConsecutiveInvalidMoves) {
                 throw Forfeit(id, EndReason.INVALID_MOVES)
             }

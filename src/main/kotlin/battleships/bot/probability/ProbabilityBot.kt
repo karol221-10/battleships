@@ -1,9 +1,11 @@
 package battleships.bot.probability
 import battleships.bot.core.BoardKnowledge
+import battleships.bot.core.BotErrorListener
 import battleships.bot.core.DensityScorer
 import battleships.bot.core.RandomFleetPlanner
 import battleships.bot.core.UniformFleetGenerator
 import battleships.bot.core.pickHighestScore
+import battleships.bot.core.reportSafely
 import jd.mg.ships.tournament.api.Bot
 import jd.mg.ships.tournament.api.Position
 import jd.mg.ships.tournament.api.ShipPlacement
@@ -17,7 +19,10 @@ import kotlin.random.Random
  *
  * Any internal failure falls back to a random available cell, so the bot never makes an invalid move.
  */
-class ProbabilityBot(private val random: Random = Random.Default) : Bot {
+class ProbabilityBot(
+    private val random: Random = Random.Default,
+    private val errorListener: BotErrorListener = BotErrorListener.None,
+) : Bot {
     private val planner = RandomFleetPlanner(random, UniformFleetGenerator())
     private val knowledge = BoardKnowledge()
 
@@ -27,7 +32,8 @@ class ProbabilityBot(private val random: Random = Random.Default) : Bot {
     override fun chooseShot(availablePositions: List<Position>): Position {
         val scores = try {
             DensityScorer.scores(knowledge)
-        } catch (_: RuntimeException) {
+        } catch (e: RuntimeException) {
+            errorListener.reportSafely("chooseShot", e)
             null
         }
         return pickHighestScore(scores, availablePositions, random)

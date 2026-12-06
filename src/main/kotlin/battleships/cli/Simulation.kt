@@ -2,10 +2,10 @@ package battleships.cli
 
 import battleships.engine.EndReason
 import battleships.engine.GameConfig
-import battleships.engine.GameEngine
 import battleships.engine.GameResult
 import battleships.engine.PlayerId
 import battleships.log.GameLogWriter
+import jd.mg.ships.tournament.api.Bot
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
@@ -21,6 +21,7 @@ import kotlin.time.DurationUnit
 class Simulation(
     private val config: GameConfig = GameConfig(),
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val botFactory: (String, Random) -> Bot = BotRegistry::create,
 ) {
     /**
      * Plays [games] games, up to [parallelism] at a time. Every game's seeds are drawn up front, so the
@@ -37,38 +38,43 @@ class Simulation(
     ): SimulationReport {
         require(games > 0) { "games must be positive" }
         require(parallelism > 0) { "parallelism must be positive" }
-        val seeds = Random(seed)
-        val gameSeeds = List(games) {
-            GameSeeds(player1 = seeds.nextLong(), player2 = seeds.nextLong(), engine = seeds.nextLong())
-        }
-        val batchStartedAt = LocalDateTime.now(clock)
-        logDir?.let { Files.createDirectories(it) }
-
-        val playGame = { index: Int ->
-            val gameSeed = gameSeeds[index]
-            val bot1 = BotRegistry.create(player1Bot, Random(gameSeed.player1))
-            val bot2 = BotRegistry.create(player2Bot, Random(gameSeed.player2))
-            val engineRandom = Random(gameSeed.engine)
-            if (logDir == null) {
-                GameEngine(config, engineRandom).play(bot1, bot2)
-            } else {
-                val file = logDir.resolve(GameLogWriter.fileName(batchStartedAt, "%05d".format(index + 1)))
-                Files.newBufferedWriter(file).use { writer ->
-                    GameEngine(config, engineRandom, GameLogWriter(writer, clock)).play(bot1, bot2)
-                }
-            }
-        }
-        val results = if (parallelism == 1) {
-            List(games, playGame)
-        } else {
-            val pool = Executors.newFixedThreadPool(parallelism)
+        val gameSeeds = drawSeeds(games, seed)
+        val logFile = logFileNamer(logDir)
+        val results = playAll(games, parallelism) { index ->
             try {
-                (0..<games).map { index -> pool.submit(Callable { playGame(index) }) }.map { it.get() }
-            } finally {
-                pool.shutdownNow()
+                playGame(player1Bot, player2Bot, gameSeeds[index], config, clock, logFile?.invoke(index), botFactory)
+            } catch (e: Exception) {
+                // Main logs it; the context here is what makes the failed game reproducible.
+                throw IllegalStateException("Game ${index + 1} of $games failed (simulation seed $seed, ${gameSeeds[index]})", e)
             }
         }
+        return SimulationReport(games, seed, aggregate(results, player1Bot, player2Bot))
+    }
 
+    private fun drawSeeds(games: Int, seed: Long): List<GameSeeds> {
+        val seeds = Random(seed)
+        return List(games) { GameSeeds.draw(seeds) }
+    }
+
+    /** All logs of one run share its start time and differ by game number, so they sort in game order. */
+    private fun logFileNamer(logDir: Path?): ((Int) -> Path)? {
+        if (logDir == null) return null
+        val batchStartedAt = LocalDateTime.now(clock)
+        Files.createDirectories(logDir)
+        return { index -> logDir.resolve(GameLogWriter.fileName(batchStartedAt, "%05d".format(index + 1))) }
+    }
+
+    private fun playAll(games: Int, parallelism: Int, play: (Int) -> GameResult): List<GameResult> {
+        if (parallelism == 1) return List(games, play)
+        val pool = Executors.newFixedThreadPool(parallelism)
+        try {
+            return (0..<games).map { index -> pool.submit(Callable { play(index) }) }.map { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    private fun aggregate(results: List<GameResult>, player1Bot: String, player2Bot: String): Map<PlayerId, PlayerReport> {
         val stats = mapOf(
             PlayerId.PLAYER_1 to PlayerStats(player1Bot),
             PlayerId.PLAYER_2 to PlayerStats(player2Bot),
@@ -76,10 +82,8 @@ class Simulation(
         for (result in results) {
             for ((id, playerStats) in stats) playerStats.record(id, result)
         }
-        return SimulationReport(games, seed, stats.mapValues { it.value.toReport() })
+        return stats.mapValues { it.value.toReport() }
     }
-
-    private class GameSeeds(val player1: Long, val player2: Long, val engine: Long)
 
     private class PlayerStats(val bot: String) {
         var wins = 0

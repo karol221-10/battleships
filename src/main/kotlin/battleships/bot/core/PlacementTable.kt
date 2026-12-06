@@ -32,6 +32,26 @@ internal object PlacementTable {
     fun idOf(ship: ShipPlacement): Int? = idByPlacement[ship]
     fun placement(id: Int): ShipPlacement = placements[id]
 
+    // Mask tests used in the samplers' hot loops: plain calls on primitives, which the JIT inlines.
+
+    /** Whether placement [id] occupies any cell of the mask ([lo], [hi]). */
+    fun overlapsCells(id: Int, lo: Long, hi: Long): Boolean = cellsLo[id] and lo != 0L || cellsHi[id] and hi != 0L
+
+    /** Whether placement [id] occupies no cell of the blocked mask. */
+    fun isFree(id: Int, blockedLo: Long, blockedHi: Long): Boolean = cellsLo[id] and blockedLo == 0L && cellsHi[id] and blockedHi == 0L
+
+    /** Whether the ring of cells around placement [id] (its zone minus its cells) touches the mask ([lo], [hi]). */
+    fun ringOverlaps(id: Int, lo: Long, hi: Long): Boolean = ringLo[id] and lo != 0L || ringHi[id] and hi != 0L
+
+    /** How many of [ids] are free of the blocked mask. */
+    fun countFree(ids: IntArray, blockedLo: Long, blockedHi: Long): Int {
+        var count = 0
+        for (id in ids) {
+            if (isFree(id, blockedLo, blockedHi)) count++
+        }
+        return count
+    }
+
     private fun maskLo(cells: IntArray) = cells.fold(0L) { mask, cell -> mask or lowBit(cell) }
     private fun maskHi(cells: IntArray) = cells.fold(0L) { mask, cell -> mask or highBit(cell) }
 }

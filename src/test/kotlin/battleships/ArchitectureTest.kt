@@ -4,6 +4,7 @@ import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.architecture.KoArchitectureCreator.assertArchitecture
 import com.lemonappdev.konsist.api.architecture.Layer
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /**
  * Keeps the package layering that a multi-module build would enforce:
@@ -31,6 +32,16 @@ class ArchitectureTest {
             log.dependsOn(api, engine)
             cli.dependsOn(api, bot, engine, log)
         }
+    }
+
+    /** The task requires the game logic and the bot to work without extra libraries: only `cli` may use one. */
+    @Test
+    fun `only cli uses third-party libraries`() {
+        val offending = Konsist.scopeFromProduction().files
+            .filterNot { it.packagee?.name.orEmpty().startsWith("battleships.cli") }
+            .flatMap { file -> file.imports.map { "${file.name}: ${it.name}" } }
+            .filter { it.substringAfter(": ").startsWith("org.") || it.substringAfter(": ").startsWith("com.") }
+        assertEquals(emptyList(), offending)
     }
 
     /**

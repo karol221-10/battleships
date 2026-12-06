@@ -29,24 +29,25 @@ internal object DensityScorer {
     }
 
     private fun densityScores(knowledge: BoardKnowledge, shipSizes: List<Int>, candidates: Map<Int, IntArray>): DoubleArray {
-        val scores = DoubleArray(CELL_COUNT)
         if (knowledge.hasOpenHits) {
-            for ((size, ids) in candidates) {
-                val ships = shipSizes.count { it == size }
-                for (id in ids) {
-                    if (PlacementTable.cellsLo[id] and knowledge.hitsLo == 0L &&
-                        PlacementTable.cellsHi[id] and knowledge.hitsHi == 0L
-                    ) {
-                        continue
-                    }
-                    for (cell in PlacementTable.cells[id]) scores[cell] += ships.toDouble()
-                }
-            }
+            val scores = placementDensity(knowledge, shipSizes, candidates, onlyCoveringHits = true)
             if (scores.any { it > 0.0 }) return scores
         }
+        return placementDensity(knowledge, shipSizes, candidates, onlyCoveringHits = false)
+    }
+
+    /** Adds every candidate placement, weighted by how many ships of its size remain; optionally only those covering a hit. */
+    private fun placementDensity(
+        knowledge: BoardKnowledge,
+        shipSizes: List<Int>,
+        candidates: Map<Int, IntArray>,
+        onlyCoveringHits: Boolean,
+    ): DoubleArray {
+        val scores = DoubleArray(CELL_COUNT)
         for ((size, ids) in candidates) {
             val ships = shipSizes.count { it == size }
             for (id in ids) {
+                if (onlyCoveringHits && !PlacementTable.overlapsCells(id, knowledge.hitsLo, knowledge.hitsHi)) continue
                 for (cell in PlacementTable.cells[id]) scores[cell] += ships.toDouble()
             }
         }
@@ -88,7 +89,7 @@ internal object DensityScorer {
                 }
                 if (aborted) return
                 val id = options[index]
-                if (PlacementTable.cellsLo[id] and blockedLo != 0L || PlacementTable.cellsHi[id] and blockedHi != 0L) continue
+                if (!PlacementTable.isFree(id, blockedLo, blockedHi)) continue
                 path[ship] = id
                 visit(
                     ship + 1,

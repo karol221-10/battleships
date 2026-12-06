@@ -53,10 +53,7 @@ internal class BoardKnowledge {
     }
 
     fun consistentPlacements(size: Int): IntArray = PlacementTable.idsOfSize(size).filter { id ->
-        PlacementTable.cellsLo[id] and forbiddenLo == 0L &&
-            PlacementTable.cellsHi[id] and forbiddenHi == 0L &&
-            PlacementTable.ringLo[id] and hitsLo == 0L &&
-            PlacementTable.ringHi[id] and hitsHi == 0L
+        PlacementTable.isFree(id, forbiddenLo, forbiddenHi) && !PlacementTable.ringOverlaps(id, hitsLo, hitsHi)
     }.toIntArray()
 
     private fun addHit(cell: Int) {

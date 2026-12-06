@@ -59,7 +59,9 @@ sealed interface GameEvent {
     data class ShipPlaced(val player: PlayerId, val ship: ShipPlacement) : GameEvent
     data class FirstShooterDrawn(val player: PlayerId) : GameEvent
     data class ShotResolved(val shooter: PlayerId, val shot: Shot) : GameEvent
-    data class InvalidMove(val player: PlayerId, val reason: String) : GameEvent
+
+    /** [cause] is what the bot threw, if the move was invalid because it threw. */
+    data class InvalidMove(val player: PlayerId, val reason: String, val cause: Throwable? = null) : GameEvent
     data class GameFinished(val result: GameResult) : GameEvent
 }
 

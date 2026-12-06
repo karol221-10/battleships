@@ -2,7 +2,6 @@ package battleships.cli
 
 import battleships.engine.EndReason
 import battleships.engine.GameConfig
-import battleships.engine.GameEngine
 import battleships.engine.GameResult
 import battleships.engine.PlayerId
 import battleships.log.GameLogWriter
@@ -48,22 +47,15 @@ class Cli(
     }
 
     private fun runGame(options: Options): Int {
-        val player1 = BotRegistry.requireKnown(options.string("player1") ?: DEFAULT_PLAYER_1)
-        val player2 = BotRegistry.requireKnown(options.string("player2") ?: DEFAULT_PLAYER_2)
+        val player1 = player(options, "player1", DEFAULT_PLAYER_1)
+        val player2 = player(options, "player2", DEFAULT_PLAYER_2)
         val seed = options.long("seed") ?: Random.nextLong()
         val outDir = Path.of(options.string("out") ?: ".")
         val config = gameConfig(options)
 
-        val seeds = Random(seed)
-        val bot1 = BotRegistry.create(player1, Random(seeds.nextLong()))
-        val bot2 = BotRegistry.create(player2, Random(seeds.nextLong()))
-        val engineRandom = Random(seeds.nextLong())
-
         Files.createDirectories(outDir)
         val logFile = outDir.resolve(GameLogWriter.fileName(LocalDateTime.now(clock)))
-        val result = Files.newBufferedWriter(logFile).use { writer ->
-            GameEngine(config, engineRandom, GameLogWriter(writer, clock)).play(bot1, bot2)
-        }
+        val result = playGame(player1, player2, GameSeeds.draw(Random(seed)), config, clock, logFile)
 
         out.println(describe(result, player1, player2))
         out.println("Seed: $seed (repeat with --seed $seed)")
@@ -72,8 +64,8 @@ class Cli(
     }
 
     private fun simulate(options: Options): Int {
-        val player1 = BotRegistry.requireKnown(options.string("player1") ?: DEFAULT_PLAYER_1)
-        val player2 = BotRegistry.requireKnown(options.string("player2") ?: DEFAULT_PLAYER_2)
+        val player1 = player(options, "player1", DEFAULT_PLAYER_1)
+        val player2 = player(options, "player2", DEFAULT_PLAYER_2)
         val games = options.int("games") ?: DEFAULT_GAMES
         if (games <= 0) throw UsageException("--games must be positive")
         val seed = options.long("seed") ?: Random.nextLong()
@@ -99,6 +91,9 @@ class Cli(
         out.println(Benchmark().run(shooters, fleets, games, seed).format())
         return 0
     }
+
+    private fun player(options: Options, option: String, default: String): String =
+        BotRegistry.requireKnown(options.string(option) ?: default)
 
     private fun gameConfig(options: Options): GameConfig {
         val timeoutMs = options.long("timeout-ms") ?: DEFAULT_TIMEOUT_MS

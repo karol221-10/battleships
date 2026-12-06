@@ -14,18 +14,20 @@ narzędzia do porównywania botów i bot `PosteriorBot` przygotowany do turnieju
 
 ### Pliki do skopiowania
 
-Do uruchomienia bota potrzebne są pakiety `battleships.bot.core` i `battleships.bot.posterior` (7 plików)
+Do uruchomienia bota potrzebne są pakiety `battleships.bot.core` i `battleships.bot.posterior` (9 plików)
 oraz kontrakt `Bot.kt` w niezmienionej postaci:
 
 ```text
 src/main/kotlin/jd/mg/ships/tournament/api/Bot.kt          kontrakt, identyczny z dostarczonym
 src/main/kotlin/battleships/bot/posterior/PosteriorBot.kt  bot turniejowy
+src/main/kotlin/battleships/bot/posterior/LayoutSampler.kt Monte Carlo po rozstawieniach floty przeciwnika
 src/main/kotlin/battleships/bot/core/BoardKnowledge.kt     model planszy przeciwnika
 src/main/kotlin/battleships/bot/core/BotGeometry.kt
 src/main/kotlin/battleships/bot/core/PlacementTable.kt
 src/main/kotlin/battleships/bot/core/DensityScorer.kt      strategia zapasowa
 src/main/kotlin/battleships/bot/core/FleetGenerators.kt    rozstawianie własnej floty
 src/main/kotlin/battleships/bot/core/RandomFleetPlanner.kt
+src/main/kotlin/battleships/bot/core/BotErrorListener.kt   opcjonalne zgłaszanie błędów, po których bot sam się podniósł
 ```
 
 Pakiet `battleships.bot.probability` (`ProbabilityBot`, drugi, słabszy bot używany lokalnie jako
@@ -37,10 +39,11 @@ przeciwnik i punkt odniesienia) nie jest potrzebny.
   wszystkim, co już wiadomo (pudła, trafienia, zatopione statki wraz z ich położeniem), i strzela w
   pole, które w tych rozstawieniach najczęściej jest zajęte. Rozstawienia są ważone mieszanką dwóch
   modeli generatora przeciwnika: „wszystkie legalne rozstawienia równie prawdopodobne” oraz „statki
-  stawiane po kolei, każdy losowo spośród legalnych miejsc”. Gdy losowanie da za mało próbek, bot
-  przechodzi na gęstość możliwych pozycji statków (`DensityScorer`), a pod koniec gry na dokładne
-  wyliczanie rozstawień.
-- **Rozstawienie.** Bot wybiera równomiernie losowe legalne rozstawienie całej floty.
+  stawiane po kolei, każdy losowo spośród legalnych miejsc”. Gdy losowanie da mniej niż 20 próbek,
+  bot przechodzi na strategię zapasową `DensityScorer`: dokładne wyliczenie wszystkich rozstawień,
+  jeśli zostało ich niewiele, a w przeciwnym razie gęstość możliwych pozycji statków.
+- **Rozstawienie.** Bot wybiera (w przybliżeniu) równomiernie losowe legalne rozstawienie całej floty:
+  200 kroków losowania Gibbsa, startując od rozstawienia stawianego statek po statku.
 - **Bezpieczeństwo.** Obliczenia mają twarde budżety czasu (100 ms na losowanie, 150 ms na dokładne
   wyliczanie), więc ruch mieści się z zapasem w limicie 500 ms. Każdy wewnętrzny błąd kończy się
   strzałem w losowe dostępne pole, więc bot nie wykonuje nieprawidłowych ruchów.
@@ -86,12 +89,23 @@ Pozostałe polecenia (argumenty przez `--args`):
 ./gradlew run --args="--help"
 ```
 
-| opcja | znaczenie |
-|---|---|
-| `--player1`, `--player2` | bot z listy `bots` (domyślnie `posterior-mix` i `probability`) |
-| `--seed N` | ziarno: ta sama wartość odtwarza identyczną partię |
-| `--out DIR` | katalog na log (domyślnie katalog projektu) |
-| `--timeout-ms MS` | limit czasu na ruch (domyślnie 500) |
+| opcja | polecenia | znaczenie |
+|---|---|---|
+| `--player1`, `--player2` | `run`, `simulate` | bot z listy `bots` (domyślnie `posterior-mix` i `probability`) |
+| `--seed N` | wszystkie | ziarno: ta sama wartość odtwarza identyczny wynik (domyślnie losowe) |
+| `--timeout-ms MS` | `run`, `simulate` | limit czasu na ruch (domyślnie 500) |
+| `--out DIR` | `run` | katalog na log (domyślnie katalog projektu) |
+| `--games N` | `simulate`, `benchmark` | liczba gier albo flot na układ (domyślnie 1000) |
+| `--log-dir DIR` | `simulate` | zapisuje log każdej gry do tego katalogu (domyślnie bez logów) |
+| `--parallel N` | `simulate` | liczba gier naraz, wynik się nie zmienia (domyślnie 1; trzymaj wyraźnie poniżej liczby rdzeni) |
+| `--shooters BOT,BOT` | `benchmark` | porównywane boty (domyślnie `posterior-mix,probability`) |
+| `--fleets FLEET,FLEET` | `benchmark` | układy flot: `uniform`, `sequential`, `planner` (domyślnie wszystkie) |
+
+Wyniki komend trafiają na standardowe wyjście, a ostrzeżenia i błędy (nieprawidłowe ruchy botów ze
+stack trace, przegrane walkowerem, błędy poleceń) na standardowe wyjście błędów. Silnik zgłasza je
+zdarzeniami `GameListener`, a błędy, po których bot sam przechodzi na prostszy ruch, bot zgłasza przez
+`BotErrorListener` (interfejs bez zależności w `bot.core`); wypisuje je dopiero `cli`. W turnieju, przy
+konstruktorze bezargumentowym, nikt ich nie słucha.
 
 `tools/replay.html` to przeglądarkowy odtwarzacz logów: otwórz plik w przeglądarce i przeciągnij na niego log.
 
@@ -102,17 +116,18 @@ src/main/kotlin/
 ├── jd/mg/ships/tournament/api/Bot.kt   kontrakt turniejowy (bez zmian)
 └── battleships/
     ├── bot/                boty; zależą tylko od API
-    │   ├── core/           wspólne dla botów: model planszy, rozstawianie floty, DensityScorer
+    │   ├── core/           wspólne dla botów: model planszy, rozstawianie floty, DensityScorer, BotErrorListener
     │   ├── posterior/      PosteriorBot (bot turniejowy)
     │   └── probability/    ProbabilityBot
     ├── engine/             zasady, GameEngine (sędzia), GuardedBot (limit czasu), walidacja rozmieszczenia
     ├── log/                GameLogWriter: format pliku logu
-    └── cli/                punkt wejścia, wybór botów, symulacja, benchmark
+    └── cli/                punkt wejścia, wybór botów, symulacja, benchmark, ostrzeżenia na stderr
 ```
 
 Zależności między pakietami: `api ← bot`, `api ← engine ← log`, a `cli` korzysta ze wszystkich.
 Wewnątrz `bot`: `core ← posterior, probability`. Boty nie zależą od siebie
-nawzajem. Pilnuje tego `ArchitectureTest`.
+nawzajem. Zewnętrznych bibliotek może używać tylko `cli` (obecnie nie używa żadnej), więc silnik i bot
+działają z samą biblioteką standardową Kotlina. Wszystkiego tego pilnuje `ArchitectureTest`.
 
 Silnik nie ufa botom:
 - sprawdza każde rozmieszczenie (plansza, nakładanie się, wspólne krawędzie, rozmiary floty) i każdy strzał,

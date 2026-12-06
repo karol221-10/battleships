@@ -1,33 +1,20 @@
 package battleships.cli
 
 import battleships.bot.core.FleetGenerator
-import battleships.bot.core.SequentialFleetGenerator
-import battleships.bot.core.UniformFleetGenerator
 import battleships.engine.SoloGame
+import jd.mg.ships.tournament.api.Bot
 import java.util.Locale
 import kotlin.math.sqrt
 import kotlin.random.Random
-
-/** Fleet layouts selectable from the command line. */
-object FleetRegistry {
-    private val generators: Map<String, FleetGenerator> = linkedMapOf(
-        "uniform" to UniformFleetGenerator(),
-        "sequential" to SequentialFleetGenerator,
-        "planner" to PlannerFleetGenerator,
-    )
-
-    val names: Set<String> get() = generators.keys
-
-    fun get(name: String): FleetGenerator =
-        generators[name] ?: throw UsageException("Unknown fleet '$name'. Available fleets: ${names.joinToString()}")
-}
 
 /**
  * Shooting benchmark: every shooter fires at the same fleets (common random numbers), so differences
  * between shooters are measured on identical layouts and pairwise comparisons are precise.
  */
-class Benchmark {
-
+class Benchmark(
+    private val botFactory: (String, Random) -> Bot = BotRegistry::create,
+    private val fleetGenerator: (String) -> FleetGenerator = FleetRegistry::get,
+) {
     fun run(shooters: List<String>, fleets: List<String>, games: Int, seed: Long): BenchmarkReport {
         require(games > 1) { "games must be at least 2" }
         require(shooters.isNotEmpty() && fleets.isNotEmpty()) { "need at least one shooter and one fleet" }
@@ -37,10 +24,10 @@ class Benchmark {
         val shooterSeeds = LongArray(games) { seeds.nextLong() }
 
         val columns = fleets.map { fleetName ->
-            val generator = FleetRegistry.get(fleetName)
+            val generator = fleetGenerator(fleetName)
             val layouts = parallelMap(games) { generator.generate(Random(fleetSeeds[it])) }
             val shots = shooters.associateWith { shooter ->
-                parallelMap(games) { SoloGame.shotsToSink(BotRegistry.create(shooter, Random(shooterSeeds[it])), layouts[it]) }
+                parallelMap(games) { SoloGame.shotsToSink(botFactory(shooter, Random(shooterSeeds[it])), layouts[it]) }
             }
             FleetColumn(fleetName, FleetProfile.of(layouts), shots)
         }
