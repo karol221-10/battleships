@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statki – odtwarzacz logów</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --text: #1d2330;
+    --muted: #677085;
+    --border: #d9dde5;
+    --water: #e8eef6;
+    --ship: #8796ad;
+    --ghost: #5b6b85;
+    --miss: #7b8496;
+    --hit: #e0533d;
+    --sunk: #8e2a1c;
+    --last: #f2b01e;
+    --accent: #2f6fde;
+    --ok: #1f8a4c;
+    --warn: #b7791f;
+    --error: #c53030;
+    --cell: 34px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171d;
+      --panel: #1c2028;
+      --text: #e4e7ee;
+      --muted: #9099ab;
+      --border: #2e3440;
+      --water: #222935;
+      --ship: #5d6b82;
+      --ghost: #8a9bb8;
+      --miss: #8b93a5;
+      --hit: #ef6a52;
+      --sunk: #b23a26;
+      --last: #f2b01e;
+      --accent: #5b8ff0;
+      --ok: #48bb78;
+      --warn: #ecc94b;
+      --error: #fc8181;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  body.dragging::after {
+    content: "Upuść plik logu";
+    position: fixed; inset: 12px;
+    display: grid; place-items: center;
+    border: 3px dashed var(--accent); border-radius: 12px;
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    font-size: 22px; font-weight: 600; color: var(--accent);
+    pointer-events: none;
+  }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; }
+  .file-name { color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  button, .button, select {
+    font: inherit;
+    padding: 5px 11px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+  }
+  button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; min-width: 96px; }
+  input[type=file] { display: none; }
+
+  #empty {
+    max-width: 560px; margin: 80px auto; padding: 40px;
+    text-align: center;
+    border: 2px dashed var(--border); border-radius: 12px;
+    background: var(--panel);
+  }
+  #empty p { color: var(--muted); }
+
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 20px;
+    padding: 20px;
+    max-width: 1280px;
+    margin: 0 auto;
+  }
+  @media (max-width: 1050px) { main { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+
+  .boards { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; }
+  .board-wrap h3 { font-size: 14px; margin: 0 0 8px; text-align: center; }
+  .board-wrap h3 small { display: block; font-weight: normal; color: var(--muted); }
+  .board {
+    display: grid;
+    grid-template-columns: 22px repeat(10, var(--cell));
+    grid-template-rows: 22px repeat(10, var(--cell));
+    gap: 2px;
+    user-select: none;
+  }
+  .label {
+    display: grid; place-items: center;
+    font-size: 11px; color: var(--muted);
+    font-family: ui-monospace, Consolas, monospace;
+  }
+  .cell {
+    position: relative;
+    display: grid; place-items: center;
+    background: var(--water);
+    border-radius: 4px;
+    font-weight: 700;
+    font-size: 16px;
+  }
+  .cell.ship { background: var(--ship); }
+  .cell.ghost { box-shadow: inset 0 0 0 2px var(--ghost); }
+  .cell.miss::after {
+    content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--miss);
+  }
+  .cell.hit::after { content: "✕"; color: var(--hit); }
+  .cell.ship.hit::after { color: #fff; }
+  .cell.ship.hit { background: var(--hit); }
+  .cell.sunk { background: var(--sunk); }
+  .cell.sunk::after { content: "✕"; color: #fff; opacity: .85; }
+  .cell.last { box-shadow: 0 0 0 3px var(--last); z-index: 1; }
+  .cell.ghost.last { box-shadow: inset 0 0 0 2px var(--ghost), 0 0 0 3px var(--last); }
+
+  .controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin-top: 18px;
+  }
+  .controls input[type=range] { flex: 1 1 220px; accent-color: var(--accent); }
+  .step-label { font-variant-numeric: tabular-nums; min-width: 110px; text-align: right; color: var(--muted); }
+  .controls .sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+
+  .status {
+    margin-top: 14px; padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--water);
+    min-height: 42px;
+    font-variant-numeric: tabular-nums;
+  }
+  .status.win { background: color-mix(in srgb, var(--ok) 18%, var(--panel)); }
+  .status.loss { background: color-mix(in srgb, var(--error) 18%, var(--panel)); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .cell { width: 18px; height: 18px; font-size: 11px; }
+  .legend .cell.miss::after { width: 5px; height: 5px; }
+
+  aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  table.stats { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  table.stats th, table.stats td { padding: 4px 6px; text-align: right; }
+  table.stats th:first-child, table.stats td:first-child { text-align: left; color: var(--muted); font-weight: normal; }
+  table.stats thead th { color: var(--muted); font-weight: 600; font-size: 12px; border-bottom: 1px solid var(--border); }
+
+  ol.events {
+    list-style: none; margin: 0; padding: 0;
+    max-height: 340px; overflow-y: auto;
+    font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;
+  }
+  ol.events li {
+    display: grid; grid-template-columns: 34px 1fr auto; gap: 6px;
+    padding: 3px 6px; border-radius: 4px; cursor: pointer;
+  }
+  ol.events li:hover { background: var(--water); }
+  ol.events li.future { opacity: .4; }
+  ol.events li.current { background: color-mix(in srgb, var(--last) 30%, var(--panel)); opacity: 1; }
+  ol.events .n { color: var(--muted); text-align: right; }
+  ol.events .r-hit { color: var(--hit); }
+  ol.events .r-sunk { color: var(--sunk); font-weight: 700; }
+  ol.events .r-miss { color: var(--muted); }
+  ol.events .who-enemy { color: var(--muted); }
+
+  ul.issues { list-style: none; margin: 0; padding: 0; font-size: 13px; max-height: 220px; overflow-y: auto; }
+  ul.issues li { padding: 4px 0; border-bottom: 1px solid var(--border); }
+  ul.issues li:last-child { border-bottom: 0; }
+  ul.issues li.jump { cursor: pointer; }
+  ul.issues li.jump:hover { color: var(--accent); }
+  .lvl-error { color: var(--error); font-weight: 600; }
+  .lvl-warn { color: var(--warn); font-weight: 600; }
+  .ok { color: var(--ok); font-weight: 600; }
+  kbd {
+    font: 11px ui-monospace, Consolas, monospace;
+    padding: 1px 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px;
+  }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Statki · odtwarzacz logów</h1>
+  <label class="button" for="file-input">Wczytaj log…</label>
+  <input id="file-input" type="file" accept=".log,.txt,text/plain">
+  <button id="sample-btn" type="button">Przykładowa partia</button>
+  <span id="file-name" class="file-name"></span>
+</header>
+
+<section id="empty">
+  <h2>Wczytaj plik <code>ships-game-*.log</code></h2>
+  <p>Przeciągnij plik w dowolne miejsce strony albo użyj przycisku „Wczytaj log…”.<br>
+     Plik jest czytany lokalnie w przeglądarce i nigdzie nie jest wysyłany.</p>
+  <button id="sample-btn-2" type="button" class="primary">Pokaż przykładową partię</button>
+</section>
+
+<main id="app" hidden>
+  <section class="panel">
+    <div class="boards">
+      <div class="board-wrap">
+        <h3>Gracz 1<small>flota gracza 1 i strzały przeciwnika</small></h3>
+        <div id="own-board" class="board" aria-label="Plansza gracza 1"></div>
+      </div>
+      <div class="board-wrap">
+        <h3>Przeciwnik<small>strzały gracza 1</small></h3>
+        <div id="enemy-board" class="board" aria-label="Plansza przeciwnika"></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="first-btn" type="button" title="Początek (Home)">⏮</button>
+      <button id="prev-btn" type="button" title="Poprzedni strzał (←)">◀</button>
+      <button id="play-btn" type="button" class="primary" title="Odtwórz / pauza (spacja)">▶ Odtwórz</button>
+      <button id="next-btn" type="button" title="Następny strzał (→)">▶</button>
+      <button id="last-btn" type="button" title="Koniec (End)">⏭</button>
+      <input id="slider" type="range" min="0" max="0" value="0" aria-label="Numer strzału">
+      <span id="step-label" class="step-label"></span>
+    </div>
+    <div class="controls">
+      <button id="prev-sunk-btn" type="button" title="Poprzednie zatopienie ([)">◀ zatopienie</button>
+      <button id="next-sunk-btn" type="button" title="Następne zatopienie (])">zatopienie ▶</button>
+      <span class="sep"></span>
+      <label>Tempo
+        <select id="speed">
+          <option value="1000">1 strzał/s</option>
+          <option value="500">2 strzały/s</option>
+          <option value="250" selected>4 strzały/s</option>
+          <option value="100">10 strzałów/s</option>
+        </select>
+      </label>
+      <span class="sep"></span>
+      <label class="toggle"><input id="reveal" type="checkbox"> Pokaż statki przeciwnika</label>
+    </div>
+
+    <div id="status" class="status"></div>
+
+    <div class="legend">
+      <span><span class="cell ship"></span>statek</span>
+      <span><span class="cell ghost"></span>statek przeciwnika (z końca logu)</span>
+      <span><span class="cell miss"></span>pudło</span>
+      <span><span class="cell ship hit"></span>trafienie</span>
+      <span><span class="cell sunk"></span>zatopiony</span>
+      <span><span class="cell last"></span>ostatni strzał</span>
+    </div>
+    <div class="hint">
+      Skróty: <kbd>←</kbd> <kbd>→</kbd> strzał, <kbd>spacja</kbd> odtwarzanie,
+      <kbd>Home</kbd> <kbd>End</kbd> początek/koniec, <kbd>[</kbd> <kbd>]</kbd> zatopienia.
+    </div>
+  </section>
+
+  <aside>
+    <section class="panel">
+      <h2>Statystyki</h2>
+      <table class="stats">
+        <thead><tr><th></th><th>Gracz 1</th><th>Przeciwnik</th></tr></thead>
+        <tbody id="stats-body"></tbody>
+      </table>
+    </section>
+    <section class="panel">
+      <h2>Strzały</h2>
+      <ol id="events" class="events"></ol>
+    </section>
+    <section class="panel">
+      <h2>Walidacja logu</h2>
+      <ul id="issues" class="issues"></ul>
+    </section>
+  </aside>
+</main>
+
+<script>
+'use strict';
+
+const BOARD_SIZE = 10;
+const FLEET = [5, 4, 4, 3, 3, 3, 2, 2, 2, 2];
+const PLAYER = 'player';
+const ENEMY = 'enemy';
+
+const SAMPLE_NAME = 'ships-game-20261119-195948.log';
+const SAMPLE_LOG = `
+19:59:48.680 place-ship: size=5 pos=(9,3) dir=vertical
+19:59:48.681 place-ship: size=4 pos=(0,6) dir=horizontal
+19:59:48.682 place-ship: size=4 pos=(4,5) dir=horizontal
+19:59:48.683 place-ship: size=3 pos=(2,0) dir=horizontal
+19:59:48.684 place-ship: size=3 pos=(5,2) dir=horizontal
+19:59:48.685 place-ship: size=3 pos=(3,8) dir=horizontal
+19:59:48.686 place-ship: size=2 pos=(6,9) dir=horizontal
+19:59:48.687 place-ship: size=2 pos=(3,3) dir=horizontal
+19:59:48.688 place-ship: size=2 pos=(1,2) dir=vertical
+19:59:48.689 place-ship: size=2 pos=(9,0) dir=vertical
+19:59:48.690 shot: pos=(0,2) result=miss
+19:59:48.691 enemy-shot: pos=(5,5) result=hit
+19:59:48.692 shot: pos=(6,0) result=miss
+19:59:48.693 enemy-shot: pos=(5,4) result=miss
+19:59:48.694 shot: pos=(1,6) result=miss
+19:59:48.695 enemy-shot: pos=(6,5) result=hit
+19:59:48.696 shot: pos=(6,5) result=miss
+19:59:48.697 enemy-shot: pos=(4,5) result=hit
+19:59:48.698 shot: pos=(5,5) result=miss
+19:59:48.699 enemy-shot: pos=(7,5) result=sunk ship-size=4
+19:59:48.700 shot: pos=(4,8) result=miss
+19:59:48.701 enemy-shot: pos=(2,3) result=miss
+19:59:48.702 shot: pos=(7,2) result=hit
+19:59:48.703 enemy-shot: pos=(3,2) result=miss
+19:59:48.704 shot: pos=(3,7) result=hit
+19:59:48.705 enemy-shot: pos=(2,7) result=miss
+19:59:48.706 shot: pos=(3,2) result=miss
+19:59:48.707 enemy-shot: pos=(5,1) result=miss
+19:59:48.708 shot: pos=(8,6) result=miss
+19:59:48.709 enemy-shot: pos=(1,4) result=miss
+19:59:48.710 shot: pos=(9,0) result=hit
+19:59:48.711 enemy-shot: pos=(3,8) result=hit
+19:59:48.712 shot: pos=(7,3) result=miss
+19:59:48.713 enemy-shot: pos=(4,8) result=hit
+19:59:48.714 shot: pos=(2,8) result=miss
+19:59:48.715 enemy-shot: pos=(5,8) result=sunk ship-size=3
+19:59:48.716 shot: pos=(5,9) result=miss
+19:59:48.717 enemy-shot: pos=(8,2) result=miss
+19:59:48.718 shot: pos=(0,9) result=hit
+19:59:48.719 enemy-shot: pos=(4,0) result=hit
+19:59:48.720 shot: pos=(9,9) result=miss
+19:59:48.721 enemy-shot: pos=(4,1) result=miss
+19:59:48.722 shot: pos=(1,1) result=hit
+19:59:48.723 enemy-shot: pos=(5,0) result=miss
+19:59:48.724 shot: pos=(6,6) result=miss
+19:59:48.725 enemy-shot: pos=(3,0) result=hit
+19:59:48.726 shot: pos=(3,5) result=hit
+19:59:48.727 enemy-shot: pos=(2,0) result=sunk ship-size=3
+19:59:48.728 shot: pos=(8,8) result=hit
+19:59:48.729 enemy-shot: pos=(9,3) result=hit
+19:59:48.730 shot: pos=(9,4) result=hit
+19:59:48.731 enemy-shot: pos=(9,2) result=miss
+19:59:48.732 shot: pos=(5,4) result=miss
+19:59:48.733 enemy-shot: pos=(9,4) result=hit
+19:59:48.734 shot: pos=(2,2) result=miss
+19:59:48.735 enemy-shot: pos=(9,5) result=hit
+19:59:48.736 shot: pos=(8,3) result=miss
+19:59:48.737 enemy-shot: pos=(9,6) result=hit
+19:59:48.738 shot: pos=(8,5) result=miss
+19:59:48.739 enemy-shot: pos=(9,7) result=sunk ship-size=5
+19:59:48.740 shot: pos=(4,5) result=hit
+19:59:48.741 enemy-shot: pos=(1,6) result=hit
+19:59:48.742 shot: pos=(6,1) result=miss
+19:59:48.743 enemy-shot: pos=(2,6) result=hit
+19:59:48.744 shot: pos=(6,2) result=hit
+19:59:48.745 enemy-shot: pos=(3,6) result=hit
+19:59:48.746 shot: pos=(6,8) result=miss
+19:59:48.747 enemy-shot: pos=(0,6) result=sunk ship-size=4
+19:59:48.748 shot: pos=(6,9) result=miss
+19:59:48.749 enemy-shot: pos=(7,1) result=miss
+19:59:48.750 shot: pos=(5,8) result=miss
+19:59:48.751 enemy-shot: pos=(6,2) result=hit
+19:59:48.752 shot: pos=(4,1) result=miss
+19:59:48.753 enemy-shot: pos=(7,2) result=hit
+19:59:48.754 shot: pos=(8,4) result=miss
+19:59:48.755 enemy-shot: pos=(5,2) result=sunk ship-size=3
+19:59:48.756 shot: pos=(9,8) result=miss
+19:59:48.757 enemy-shot: pos=(1,2) result=hit
+19:59:48.758 shot: pos=(5,2) result=hit
+19:59:48.759 enemy-shot: pos=(1,3) result=sunk ship-size=2
+19:59:48.760 shot: pos=(8,0) result=sunk ship-size=2
+19:59:48.761 enemy-shot: pos=(8,9) result=miss
+19:59:48.762 shot: pos=(8,7) result=hit
+19:59:48.763 enemy-shot: pos=(1,9) result=miss
+19:59:48.764 shot: pos=(7,6) result=miss
+19:59:48.765 enemy-shot: pos=(7,8) result=miss
+19:59:48.766 shot: pos=(3,0) result=hit
+19:59:48.767 enemy-shot: pos=(8,0) result=miss
+19:59:48.768 shot: pos=(0,5) result=hit
+19:59:48.769 enemy-shot: pos=(3,4) result=miss
+19:59:48.770 shot: pos=(1,8) result=miss
+19:59:48.771 enemy-shot: pos=(9,1) result=hit
+19:59:48.772 shot: pos=(9,6) result=miss
+19:59:48.773 enemy-shot: pos=(8,1) result=miss
+19:59:48.774 shot: pos=(0,3) result=hit
+19:59:48.775 enemy-shot: pos=(9,0) result=sunk ship-size=2
+19:59:48.776 shot: pos=(2,9) result=miss
+19:59:48.777 enemy-shot: pos=(0,8) result=miss
+19:59:48.778 shot: pos=(4,9) result=miss
+19:59:48.779 enemy-shot: pos=(4,3) result=hit
+19:59:48.780 shot: pos=(7,4) result=miss
+19:59:48.781 enemy-shot: pos=(3,3) result=sunk ship-size=2
+19:59:48.782 shot: pos=(9,7) result=miss
+19:59:48.783 enemy-shot: pos=(6,9) result=hit
+19:59:48.784 shot: pos=(2,5) result=hit
+19:59:48.785 enemy-shot: pos=(7,9) result=sunk ship-size=2
+19:59:48.786 game-over: result=loss total-shots=48 enemy-total-shots=48
+19:59:48.787 enemy-ship: size=5 pos=(0,5) dir=horizontal
+19:59:48.788 enemy-ship: size=4 pos=(2,7) dir=horizontal
+19:59:48.789 enemy-ship: size=4 pos=(4,2) dir=horizontal
+19:59:48.790 enemy-ship: size=3 pos=(0,7) dir=vertical
+19:59:48.791 enemy-ship: size=3 pos=(0,3) dir=horizontal
+19:59:48.792 enemy-ship: size=3 pos=(8,7) dir=vertical
+19:59:48.793 enemy-ship: size=2 pos=(9,4) dir=vertical
+19:59:48.794 enemy-ship: size=2 pos=(8,0) dir=horizontal
+19:59:48.795 enemy-ship: size=2 pos=(1,0) dir=vertical
+19:59:48.796 enemy-ship: size=2 pos=(3,0) dir=horizontal
+`;
+
+// ---------------------------------------------------------------- parsing
+
+const LINE_RE = /^(\d{2}:\d{2}:\d{2}\.\d{3})\s+([a-z-]+):\s*(.*)$/;
+const SHIP_RE = /^size=(\d+)\s+pos=\((\d+),(\d+)\)\s+dir=(horizontal|vertical)$/;
+const SHOT_RE = /^pos=\((\d+),(\d+)\)\s+result=(miss|hit|sunk)(?:\s+ship-size=(\d+))?$/;
+const OVER_RE = /^result=(win|loss)\s+total-shots=(\d+)\s+enemy-total-shots=(\d+)$/;
+
+const cellKey = (x, y) => y * BOARD_SIZE + x;
+const inBounds = (x, y) => x >= 0 && y >= 0 && x < BOARD_SIZE && y < BOARD_SIZE;
+
+function makeShip(size, x, y, dir, lineNo) {
+  const cells = [];
+  for (let i = 0; i < size; i++) {
+    cells.push(dir === 'horizontal' ? [x + i, y] : [x, y + i]);
+  }
+  return { size, x, y, dir, lineNo, cells };
+}
+
+function parseLog(text) {
+  const game = { own: [], enemy: [], shots: [], over: null, issues: [] };
+  const issue = (level, line, msg) => game.issues.push({ level, line, msg });
+  let prevTime = null;
+
+  text.split(/\r?\n/).forEach((raw, idx) => {
+    const lineNo = idx + 1;
+    const line = raw.trim();
+    if (!line) return;
+
+    const m = LINE_RE.exec(line);
+    if (!m) {
+      issue('error', lineNo, `Nierozpoznany wiersz: „${line}”`);
+      return;
+    }
+    const [, time, kind, rest] = m;
+    if (prevTime !== null && time < prevTime) {
+      issue('warn', lineNo, 'Znacznik czasu cofa się względem poprzedniego wiersza');
+    }
+    prevTime = time;
+
+    switch (kind) {
+      case 'place-ship':
+      case 'enemy-ship': {
+        const s = SHIP_RE.exec(rest);
+        if (!s) {
+          issue('error', lineNo, `Niepoprawny opis statku: „${rest}”`);
+          return;
+        }
+        const ship = makeShip(Number(s[1]), Number(s[2]), Number(s[3]), s[4], lineNo);
+        if (kind === 'place-ship') {
+          if (game.shots.length > 0) issue('error', lineNo, 'place-ship po pierwszym strzale');
+          game.own.push(ship);
+        } else {
+          if (!game.over) issue('error', lineNo, 'enemy-ship przed wierszem game-over');
+          game.enemy.push(ship);
+        }
+        return;
+      }
+      case 'shot':
+      case 'enemy-shot': {
+        const s = SHOT_RE.exec(rest);
+        if (!s) {
+          issue('error', lineNo, `Niepoprawny opis strzału: „${rest}”`);
+          return;
+        }
+        if (game.over) issue('error', lineNo, 'Strzał po wierszu game-over');
+        const result = s[3];
+        const sunkSize = s[4] === undefined ? null : Number(s[4]);
+        if (result === 'sunk' && sunkSize === null) issue('error', lineNo, 'Zatopienie bez ship-size');
+        if (result !== 'sunk' && sunkSize !== null) issue('error', lineNo, 'ship-size przy wyniku innym niż sunk');
+        game.shots.push({
+          lineNo, time,
+          shooter: kind === 'shot' ? PLAYER : ENEMY,
+          x: Number(s[1]), y: Number(s[2]),
+          result, sunkSize,
+        });
+        return;
+      }
+      case 'game-over': {
+        const s = OVER_RE.exec(rest);
+        if (!s) {
+          issue('error', lineNo, `Niepoprawny opis końca gry: „${rest}”`);
+          return;
+        }
+        if (game.over) {
+          issue('error', lineNo, 'Powtórzony wiersz game-over');
+          return;
+        }
+        game.over = { lineNo, result: s[1], shots: Number(s[2]), enemyShots: Number(s[3]) };
+        return;
+      }
+      default:
+        issue('warn', lineNo, `Nieznany typ wpisu: ${kind}`);
+    }
+  });
+
+  validate(game, issue);
+  return game;
+}
+
+// ------------------------------------------------------------- validation
+
+function validate(game, issue) {
+  validateFleet(game.own, 'Flota gracza 1', issue);
+  validateFleet(game.enemy, 'Flota przeciwnika', issue);
+  validateShots(game, issue);
+}
+
+function validateFleet(ships, label, issue) {
+  if (ships.length === 0) {
+    issue('warn', null, `${label}: brak w logu`);
+    return;
+  }
+  const sizes = ships.map(s => s.size).sort((a, b) => b - a).join(',');
+  const expected = FLEET.join(',');
+  if (sizes !== expected) {
+    issue('error', ships[0].lineNo, `${label}: rozmiary statków ${sizes}, oczekiwano ${expected}`);
+  }
+  for (const ship of ships) {
+    if (!ship.cells.every(([x, y]) => inBounds(x, y))) {
+      issue('error', ship.lineNo, `${label}: statek wychodzi poza planszę`);
+    }
+  }
+  for (let i = 0; i < ships.length; i++) {
+    for (let j = i + 1; j < ships.length; j++) {
+      let overlap = false;
+      let touch = false;
+      for (const [ax, ay] of ships[i].cells) {
+        for (const [bx, by] of ships[j].cells) {
+          const d = Math.abs(ax - bx) + Math.abs(ay - by);
+          if (d === 0) overlap = true;
+          else if (d === 1) touch = true;
+        }
+      }
+      if (overlap) {
+        issue('error', ships[j].lineNo, `${label}: statek nachodzi na statek z wiersza ${ships[i].lineNo}`);
+      } else if (touch) {
+        issue('error', ships[j].lineNo, `${label}: statek styka się krawędzią ze statkiem z wiersza ${ships[i].lineNo}`);
+      }
+    }
+  }
+}
+
+function shipAt(fleet, x, y) {
+  return fleet.find(s => s.cells.some(([cx, cy]) => cx === x && cy === y)) || null;
+}
+
+const RESULT_PL = { miss: 'pudło', hit: 'trafienie', sunk: 'zatopienie' };
+
+function validateShots(game, issue) {
+  const fired = { [PLAYER]: new Set(), [ENEMY]: new Set() };
+  const hitCells = { [PLAYER]: new Set(), [ENEMY]: new Set() };
+  const sunk = { [PLAYER]: 0, [ENEMY]: 0 };
+  const count = { [PLAYER]: 0, [ENEMY]: 0 };
+  let previousShooter = null;
+  let finishedAt = null;
+
+  for (const shot of game.shots) {
+    const { shooter, x, y, lineNo } = shot;
+    count[shooter]++;
+    if (finishedAt !== null) {
+      issue('error', lineNo, `Strzał po zatopieniu całej floty (wiersz ${finishedAt})`);
+    }
+    if (shooter === previousShooter) {
+      issue('error', lineNo, 'Ten sam gracz strzela dwa razy z rzędu');
+    }
+    previousShooter = shooter;
+    if (!inBounds(x, y)) {
+      issue('error', lineNo, `Strzał poza planszę: (${x},${y})`);
+      continue;
+    }
+    const key = cellKey(x, y);
+    if (fired[shooter].has(key)) {
+      issue('error', lineNo, `Powtórny strzał w pole (${x},${y})`);
+    }
+    fired[shooter].add(key);
+    if (shot.result === 'sunk') sunk[shooter]++;
+    if (sunk[shooter] === FLEET.length && finishedAt === null) finishedAt = lineNo;
+
+    const targetFleet = shooter === PLAYER ? game.enemy : game.own;
+    if (targetFleet.length === 0) continue;
+
+    const ship = shipAt(targetFleet, x, y);
+    let expected = 'miss';
+    if (ship) {
+      hitCells[shooter].add(key);
+      const allHit = ship.cells.every(([cx, cy]) => hitCells[shooter].has(cellKey(cx, cy)));
+      expected = allHit ? 'sunk' : 'hit';
+    }
+    if (expected !== shot.result) {
+      issue('error', lineNo, `Wynik „${RESULT_PL[shot.result]}”, a z rozmieszczenia statków wynika „${RESULT_PL[expected]}”`);
+    } else if (expected === 'sunk' && shot.sunkSize !== ship.size) {
+      issue('error', lineNo, `ship-size=${shot.sunkSize}, a zatopiony statek ma rozmiar ${ship.size}`);
+    }
+  }
+
+  const over = game.over;
+  if (!over) {
+    issue('warn', null, 'Brak wiersza game-over');
+    return;
+  }
+  if (over.shots !== count[PLAYER]) {
+    issue('error', over.lineNo, `total-shots=${over.shots}, a w logu jest ${count[PLAYER]} strzałów gracza 1`);
+  }
+  if (over.enemyShots !== count[ENEMY]) {
+    issue('error', over.lineNo, `enemy-total-shots=${over.enemyShots}, a w logu jest ${count[ENEMY]} strzałów przeciwnika`);
+  }
+  const winner = sunk[PLAYER] === FLEET.length ? 'win' : sunk[ENEMY] === FLEET.length ? 'loss' : null;
+  if (winner === null) {
+    issue('error', over.lineNo, 'Żaden gracz nie zatopił całej floty przeciwnika');
+  } else if (winner !== over.result) {
+    issue('error', over.lineNo, `Wynik ${over.result}, a z przebiegu gry wynika ${winner}`);
+  }
+}
+
+// --------------------------------------------------------------- rendering
+
+const $ = id => document.getElementById(id);
+const ui = {
+  empty: $('empty'), app: $('app'), fileName: $('file-name'),
+  ownBoard: $('own-board'), enemyBoard: $('enemy-board'),
+  slider: $('slider'), stepLabel: $('step-label'),
+  first: $('first-btn'), prev: $('prev-btn'), play: $('play-btn'), next: $('next-btn'), last: $('last-btn'),
+  prevSunk: $('prev-sunk-btn'), nextSunk: $('next-sunk-btn'),
+  speed: $('speed'), reveal: $('reveal'),
+  status: $('status'), statsBody: $('stats-body'), events: $('events'), issues: $('issues'),
+};
+
+const state = { game: null, step: 0, timer: null };
+
+function buildBoard(container) {
+  container.replaceChildren();
+  const corner = document.createElement('div');
+  container.append(corner);
+  for (let x = 0; x < BOARD_SIZE; x++) {
+    const label = document.createElement('div');
+    label.className = 'label col';
+    label.textContent = x;
+    container.append(label);
+  }
+  const cells = [];
+  for (let y = 0; y < BOARD_SIZE; y++) {
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = y;
+    container.append(label);
+    for (let x = 0; x < BOARD_SIZE; x++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.title = `(${x},${y})`;
+      container.append(cell);
+      cells.push(cell);
+    }
+  }
+  return cells;
+}
+
+const boardCells = {
+  own: buildBoard(ui.ownBoard),
+  enemy: buildBoard(ui.enemyBoard),
+};
+
+/** Stan planszy po zastosowaniu podanych strzałów: dla każdego pola zbiór klas CSS. */
+function computeBoard(fleet, shots, showFleet) {
+  const classes = Array.from({ length: BOARD_SIZE * BOARD_SIZE }, () => new Set());
+  if (showFleet) {
+    for (const ship of fleet) {
+      for (const [x, y] of ship.cells) {
+        if (inBounds(x, y)) classes[cellKey(x, y)].add(showFleet);
+      }
+    }
+  }
+  for (const shot of shots) {
+    if (!inBounds(shot.x, shot.y)) continue;
+    const cell = classes[cellKey(shot.x, shot.y)];
+    if (shot.result === 'sunk') {
+      const ship = shipAt(fleet, shot.x, shot.y);
+      const sunkCells = ship ? ship.cells : [[shot.x, shot.y]];
+      for (const [x, y] of sunkCells) {
+        if (!inBounds(x, y)) continue;
+        const c = classes[cellKey(x, y)];
+        c.delete('hit');
+        c.delete('ghost');
+        c.add('sunk');
+      }
+    } else if (!cell.has('sunk')) {
+      cell.add(shot.result);
+    }
+  }
+  const lastShot = shots[shots.length - 1];
+  if (lastShot && inBounds(lastShot.x, lastShot.y)) classes[cellKey(lastShot.x, lastShot.y)].add('last');
+  return classes;
+}
+
+function paintBoard(cells, classes) {
+  cells.forEach((el, i) => {
+    el.className = 'cell ' + [...classes[i]].join(' ');
+  });
+}
+
+function sideStats(shots) {
+  const hits = shots.filter(s => s.result !== 'miss').length;
+  const sunk = shots.filter(s => s.result === 'sunk').length;
+  return {
+    shots: shots.length,
+    hits,
+    accuracy: shots.length ? `${Math.round((100 * hits) / shots.length)}%` : '–',
+    sunk: `${sunk} / ${FLEET.length}`,
+  };
+}
+
+function renderStats(playerShots, enemyShots) {
+  const p = sideStats(playerShots);
+  const e = sideStats(enemyShots);
+  const rows = [
+    ['Strzały', p.shots, e.shots],
+    ['Trafienia', p.hits, e.hits],
+    ['Celność', p.accuracy, e.accuracy],
+    ['Zatopione', p.sunk, e.sunk],
+  ];
+  ui.statsBody.replaceChildren(...rows.map(cols => {
+    const tr = document.createElement('tr');
+    cols.forEach((value, i) => {
+      const td = document.createElement(i === 0 ? 'th' : 'td');
+      td.textContent = value;
+      tr.append(td);
+    });
+    return tr;
+  }));
+}
+
+function describeShot(shot) {
+  return shot.result === 'sunk' ? `zatopiony (${shot.sunkSize})` : RESULT_PL[shot.result];
+}
+
+function renderStatus(game, step) {
+  const total = game.shots.length;
+  ui.status.className = 'status';
+  if (step === 0) {
+    ui.status.textContent = `Rozmieszczenie statków. Partia ma ${total} strzałów. Gracz 1: ${game.own.length} statków.`;
+    return;
+  }
+  const shot = game.shots[step - 1];
+  const who = shot.shooter === PLAYER ? 'Gracz 1' : 'Przeciwnik';
+  let text = `${shot.time} · ${who} strzela w (${shot.x},${shot.y}): ${describeShot(shot)}.`;
+  if (step === total && game.over) {
+    const won = game.over.result === 'win';
+    ui.status.classList.add(won ? 'win' : 'loss');
+    text += ` Koniec gry: ${won ? 'wygrana' : 'przegrana'} gracza 1 · strzały ${game.over.shots} : ${game.over.enemyShots}.`;
+  }
+  ui.status.textContent = text;
+}
+
+function buildEvents(game) {
+  ui.events.replaceChildren(...game.shots.map((shot, i) => {
+    const li = document.createElement('li');
+    const n = document.createElement('span');
+    n.className = 'n';
+    n.textContent = i + 1;
+    const desc = document.createElement('span');
+    desc.className = shot.shooter === PLAYER ? 'who-player' : 'who-enemy';
+    desc.textContent = `${shot.shooter === PLAYER ? 'Gracz 1  ' : 'Przeciw. '} (${shot.x},${shot.y})`;
+    const result = document.createElement('span');
+    result.className = `r-${shot.result}`;
+    result.textContent = describeShot(shot);
+    li.append(n, desc, result);
+    li.addEventListener('click', () => { stop(); setStep(i + 1); });
+    return li;
+  }));
+}
+
+function buildIssues(game) {
+  const shotIndexByLine = new Map(game.shots.map((s, i) => [s.lineNo, i]));
+  if (game.issues.length === 0) {
+    const li = document.createElement('li');
+    li.className = 'ok';
+    li.textContent = '✓ Log jest spójny: rozmieszczenie zgodne z zasadami, wyniki strzałów i podsumowanie się zgadzają.';
+    ui.issues.replaceChildren(li);
+    return;
+  }
+  const sorted = [...game.issues].sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
+  ui.issues.replaceChildren(...sorted.map(({ level, line, msg }) => {
+    const li = document.createElement('li');
+    const tag = document.createElement('span');
+    tag.className = `lvl-${level}`;
+    tag.textContent = level === 'error' ? 'Błąd' : 'Uwaga';
+    li.append(tag, line ? ` · wiersz ${line}: ${msg}` : ` · ${msg}`);
+    if (line && shotIndexByLine.has(line)) {
+      li.classList.add('jump');
+      li.title = 'Przejdź do tego strzału';
+      li.addEventListener('click', () => { stop(); setStep(shotIndexByLine.get(line) + 1); });
+    }
+    return li;
+  }));
+}
+
+function render() {
+  const { game, step } = state;
+  const total = game.shots.length;
+  const applied = game.shots.slice(0, step);
+  const playerShots = applied.filter(s => s.shooter === PLAYER);
+  const enemyShots = applied.filter(s => s.shooter === ENEMY);
+  const lastShot = applied[applied.length - 1];
+
+  const ownClasses = computeBoard(game.own, enemyShots, 'ship');
+  const enemyClasses = computeBoard(game.enemy, playerShots, ui.reveal.checked ? 'ghost' : null);
+  // Obwódkę „ostatni strzał” pokazujemy tylko na planszy, w którą padł ostatni strzał.
+  if (lastShot?.shooter === PLAYER) ownClasses.forEach(c => c.delete('last'));
+  if (lastShot?.shooter === ENEMY) enemyClasses.forEach(c => c.delete('last'));
+  paintBoard(boardCells.own, ownClasses);
+  paintBoard(boardCells.enemy, enemyClasses);
+
+  ui.slider.max = total;
+  ui.slider.value = step;
+  ui.stepLabel.textContent = `strzał ${step} / ${total}`;
+  ui.first.disabled = ui.prev.disabled = step === 0;
+  ui.next.disabled = ui.last.disabled = step === total;
+  ui.prevSunk.disabled = findSunk(-1) === null;
+  ui.nextSunk.disabled = findSunk(1) === null;
+  ui.play.textContent = state.timer ? '⏸ Pauza' : '▶ Odtwórz';
+
+  renderStats(playerShots, enemyShots);
+  renderStatus(game, step);
+
+  [...ui.events.children].forEach((li, i) => {
+    li.classList.toggle('current', i === step - 1);
+    li.classList.toggle('future', i >= step);
+  });
+  ui.events.children[step - 1]?.scrollIntoView({ block: 'nearest' });
+}
+
+// ---------------------------------------------------------------- control
+
+function setStep(step) {
+  if (!state.game) return;
+  state.step = Math.max(0, Math.min(state.game.shots.length, step));
+  render();
+}
+
+/** Krok, na którym wypada najbliższe zatopienie w danym kierunku (1 = do przodu, -1 = wstecz). */
+function findSunk(direction) {
+  const shots = state.game.shots;
+  if (direction > 0) {
+    for (let i = state.step; i < shots.length; i++) if (shots[i].result === 'sunk') return i + 1;
+  } else {
+    for (let i = state.step - 2; i >= 0; i--) if (shots[i].result === 'sunk') return i + 1;
+  }
+  return null;
+}
+
+function stop() {
+  if (state.timer) clearInterval(state.timer);
+  state.timer = null;
+  if (state.game) render();
+}
+
+function play() {
+  if (!state.game) return;
+  if (state.step >= state.game.shots.length) state.step = 0;
+  state.timer = setInterval(() => {
+    if (state.step >= state.game.shots.length) stop();
+    else setStep(state.step + 1);
+  }, Number(ui.speed.value));
+  render();
+}
+
+function togglePlay() {
+  if (state.timer) stop();
+  else play();
+}
+
+function load(text, name) {
+  stop();
+  state.game = parseLog(text);
+  state.step = 0;
+  ui.fileName.textContent = name;
+  ui.empty.hidden = true;
+  ui.app.hidden = false;
+  buildEvents(state.game);
+  buildIssues(state.game);
+  render();
+}
+
+async function loadFile(file) {
+  if (!file) return;
+  load(await file.text(), file.name);
+}
+
+$('file-input').addEventListener('change', e => {
+  loadFile(e.target.files[0]);
+  e.target.value = '';
+});
+$('sample-btn').addEventListener('click', () => load(SAMPLE_LOG, `${SAMPLE_NAME} (przykład)`));
+$('sample-btn-2').addEventListener('click', () => load(SAMPLE_LOG, `${SAMPLE_NAME} (przykład)`));
+
+ui.first.addEventListener('click', () => { stop(); setStep(0); });
+ui.prev.addEventListener('click', () => { stop(); setStep(state.step - 1); });
+ui.next.addEventListener('click', () => { stop(); setStep(state.step + 1); });
+ui.last.addEventListener('click', () => { stop(); setStep(Infinity); });
+ui.play.addEventListener('click', togglePlay);
+ui.prevSunk.addEventListener('click', () => { stop(); const s = findSunk(-1); if (s !== null) setStep(s); });
+ui.nextSunk.addEventListener('click', () => { stop(); const s = findSunk(1); if (s !== null) setStep(s); });
+ui.slider.addEventListener('input', () => { stop(); setStep(Number(ui.slider.value)); });
+ui.reveal.addEventListener('change', () => state.game && render());
+ui.speed.addEventListener('change', () => { if (state.timer) { stop(); play(); } });
+
+document.addEventListener('keydown', e => {
+  if (!state.game || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest('input, select, textarea') && e.key !== ' ') return;
+  const actions = {
+    ArrowLeft: () => ui.prev.click(),
+    ArrowRight: () => ui.next.click(),
+    Home: () => ui.first.click(),
+    End: () => ui.last.click(),
+    ' ': togglePlay,
+    '[': () => ui.prevSunk.click(),
+    ']': () => ui.nextSunk.click(),
+  };
+  const action = actions[e.key];
+  if (action) {
+    e.preventDefault();
+    action();
+  }
+});
+// Spacja na przycisku z fokusem wywołałaby dodatkowo jego „click” przy puszczeniu klawisza.
+document.addEventListener('keyup', e => {
+  if (e.key === ' ' && state.game) e.preventDefault();
+});
+
+let dragDepth = 0;
+window.addEventListener('dragenter', e => {
+  e.preventDefault();
+  dragDepth++;
+  document.body.classList.add('dragging');
+});
+window.addEventListener('dragleave', () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) document.body.classList.remove('dragging');
+});
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => {
+  e.preventDefault();
+  dragDepth = 0;
+  document.body.classList.remove('dragging');
+  loadFile(e.dataTransfer.files[0]);
+});
+</script>
+</body>
+</html>
