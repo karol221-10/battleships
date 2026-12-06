@@ -1,0 +1,114 @@
+19:19:38.243 place-ship: size=5 pos=(4,2) dir=vertical
+19:19:38.244 place-ship: size=4 pos=(2,2) dir=vertical
+19:19:38.244 place-ship: size=4 pos=(0,9) dir=horizontal
+19:19:38.244 place-ship: size=3 pos=(7,9) dir=horizontal
+19:19:38.244 place-ship: size=3 pos=(0,2) dir=vertical
+19:19:38.244 place-ship: size=3 pos=(5,0) dir=horizontal
+19:19:38.244 place-ship: size=2 pos=(6,2) dir=vertical
+19:19:38.245 place-ship: size=2 pos=(1,7) dir=horizontal
+19:19:38.245 place-ship: size=2 pos=(8,4) dir=vertical
+19:19:38.245 place-ship: size=2 pos=(8,1) dir=vertical
+19:19:38.356 shot: pos=(6,0) result=miss
+19:19:38.359 enemy-shot: pos=(4,4) result=hit
+19:19:38.427 shot: pos=(2,0) result=hit
+19:19:38.428 enemy-shot: pos=(3,4) result=miss
+19:19:38.530 shot: pos=(3,0) result=hit
+19:19:38.531 enemy-shot: pos=(4,3) result=hit
+19:19:38.583 shot: pos=(4,0) result=sunk ship-size=3
+19:19:38.583 enemy-shot: pos=(4,5) result=hit
+19:19:38.685 shot: pos=(0,2) result=hit
+19:19:38.685 enemy-shot: pos=(4,6) result=hit
+19:19:38.730 shot: pos=(0,3) result=miss
+19:19:38.732 enemy-shot: pos=(4,7) result=miss
+19:19:38.775 shot: pos=(0,1) result=sunk ship-size=2
+19:19:38.776 enemy-shot: pos=(4,2) result=sunk ship-size=5
+19:19:38.818 shot: pos=(7,1) result=miss
+19:19:38.818 enemy-shot: pos=(7,7) result=miss
+19:19:38.860 shot: pos=(6,2) result=hit
+19:19:38.860 enemy-shot: pos=(6,8) result=miss
+19:19:38.900 shot: pos=(5,2) result=hit
+19:19:38.900 enemy-shot: pos=(7,3) result=miss
+19:19:38.940 shot: pos=(4,2) result=sunk ship-size=3
+19:19:38.941 enemy-shot: pos=(8,4) result=hit
+19:19:38.977 shot: pos=(2,4) result=miss
+19:19:38.977 enemy-shot: pos=(8,5) result=sunk ship-size=2
+19:19:39.012 shot: pos=(1,5) result=miss
+19:19:39.013 enemy-shot: pos=(2,8) result=miss
+19:19:39.047 shot: pos=(0,6) result=miss
+19:19:39.047 enemy-shot: pos=(1,7) result=hit
+19:19:39.080 shot: pos=(6,9) result=hit
+19:19:39.080 enemy-shot: pos=(1,6) result=miss
+19:19:39.144 shot: pos=(7,9) result=miss
+19:19:39.144 enemy-shot: pos=(2,7) result=sunk ship-size=2
+19:19:39.203 shot: pos=(5,9) result=miss
+19:19:39.203 enemy-shot: pos=(6,1) result=miss
+19:19:39.243 shot: pos=(6,8) result=sunk ship-size=2
+19:19:39.243 enemy-shot: pos=(1,1) result=miss
+19:19:39.278 shot: pos=(1,9) result=miss
+19:19:39.278 enemy-shot: pos=(2,0) result=miss
+19:19:39.306 shot: pos=(2,8) result=hit
+19:19:39.306 enemy-shot: pos=(5,9) result=miss
+19:19:39.332 shot: pos=(2,6) result=hit
+19:19:39.333 enemy-shot: pos=(0,3) result=hit
+19:19:39.358 shot: pos=(4,6) result=hit
+19:19:39.358 enemy-shot: pos=(0,2) result=hit
+19:19:39.384 shot: pos=(4,8) result=miss
+19:19:39.384 enemy-shot: pos=(0,4) result=sunk ship-size=3
+19:19:39.409 shot: pos=(5,6) result=hit
+19:19:39.424 enemy-shot: pos=(7,0) result=hit
+19:19:39.448 shot: pos=(5,4) result=hit
+19:19:39.471 enemy-shot: pos=(6,0) result=hit
+19:19:39.496 shot: pos=(6,4) result=hit
+19:19:39.506 enemy-shot: pos=(8,0) result=miss
+19:19:39.530 shot: pos=(4,4) result=hit
+19:19:39.537 enemy-shot: pos=(5,0) result=sunk ship-size=3
+19:19:39.560 shot: pos=(3,6) result=hit
+19:19:39.563 enemy-shot: pos=(2,3) result=hit
+19:19:39.584 shot: pos=(1,8) result=hit
+19:19:39.586 enemy-shot: pos=(2,4) result=hit
+19:19:39.606 shot: pos=(3,8) result=hit
+19:19:39.608 enemy-shot: pos=(2,2) result=hit
+19:19:39.629 shot: pos=(0,8) result=sunk ship-size=4
+19:19:39.630 enemy-shot: pos=(6,5) result=miss
+19:19:39.650 shot: pos=(7,4) result=sunk ship-size=4
+19:19:39.651 enemy-shot: pos=(9,2) result=miss
+19:19:39.669 shot: pos=(1,6) result=sunk ship-size=5
+19:19:39.670 enemy-shot: pos=(2,9) result=hit
+19:19:39.685 shot: pos=(2,3) result=miss
+19:19:39.687 enemy-shot: pos=(1,9) result=hit
+19:19:39.701 shot: pos=(8,7) result=miss
+19:19:39.702 enemy-shot: pos=(3,9) result=hit
+19:19:39.717 shot: pos=(9,6) result=hit
+19:19:39.718 enemy-shot: pos=(2,5) result=sunk ship-size=4
+19:19:39.733 shot: pos=(9,7) result=hit
+19:19:39.733 enemy-shot: pos=(0,9) result=sunk ship-size=4
+19:19:39.747 shot: pos=(9,5) result=sunk ship-size=3
+19:19:39.748 enemy-shot: pos=(6,2) result=hit
+19:19:39.761 shot: pos=(1,4) result=miss
+19:19:39.762 enemy-shot: pos=(6,3) result=sunk ship-size=2
+19:19:39.775 shot: pos=(8,9) result=miss
+19:19:39.775 enemy-shot: pos=(8,9) result=hit
+19:19:39.789 shot: pos=(8,0) result=hit
+19:19:39.789 enemy-shot: pos=(7,9) result=hit
+19:19:39.802 shot: pos=(7,0) result=miss
+19:19:39.802 enemy-shot: pos=(6,9) result=miss
+19:19:39.815 shot: pos=(9,0) result=miss
+19:19:39.815 enemy-shot: pos=(9,9) result=sunk ship-size=3
+19:19:39.827 shot: pos=(8,1) result=sunk ship-size=2
+19:19:39.827 enemy-shot: pos=(5,7) result=miss
+19:19:39.841 shot: pos=(9,3) result=miss
+19:19:39.841 enemy-shot: pos=(6,6) result=miss
+19:19:39.853 shot: pos=(0,5) result=hit
+19:19:39.853 enemy-shot: pos=(8,1) result=hit
+19:19:39.866 shot: pos=(0,4) result=sunk ship-size=2
+19:19:39.871 game-over: result=win total-shots=47 enemy-total-shots=46
+19:19:39.871 enemy-ship: size=5 pos=(1,6) dir=horizontal
+19:19:39.871 enemy-ship: size=4 pos=(0,8) dir=horizontal
+19:19:39.871 enemy-ship: size=4 pos=(4,4) dir=horizontal
+19:19:39.871 enemy-ship: size=3 pos=(9,5) dir=vertical
+19:19:39.871 enemy-ship: size=3 pos=(4,2) dir=horizontal
+19:19:39.871 enemy-ship: size=3 pos=(2,0) dir=horizontal
+19:19:39.871 enemy-ship: size=2 pos=(0,1) dir=vertical
+19:19:39.871 enemy-ship: size=2 pos=(8,0) dir=vertical
+19:19:39.872 enemy-ship: size=2 pos=(6,8) dir=vertical
+19:19:39.872 enemy-ship: size=2 pos=(0,4) dir=vertical
