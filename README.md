@@ -27,7 +27,7 @@ src/main/kotlin/battleships/bot/core/PlacementTable.kt
 src/main/kotlin/battleships/bot/core/DensityScorer.kt      strategia zapasowa
 src/main/kotlin/battleships/bot/core/FleetGenerators.kt    rozstawianie własnej floty
 src/main/kotlin/battleships/bot/core/RandomFleetPlanner.kt
-src/main/kotlin/battleships/bot/core/BotErrorListener.kt   opcjonalne zgłaszanie błędów, po których bot sam się podniósł
+src/main/kotlin/battleships/bot/core/BotErrorListener.kt   wymagany (typ parametru konstruktora); samo zgłaszanie błędów jest opcjonalne
 ```
 
 Pakiet `battleships.bot.probability` (`ProbabilityBot`, drugi, słabszy bot używany lokalnie jako
@@ -39,14 +39,16 @@ przeciwnik i punkt odniesienia) nie jest potrzebny.
   wszystkim, co już wiadomo (pudła, trafienia, zatopione statki wraz z ich położeniem), i strzela w
   pole, które w tych rozstawieniach najczęściej jest zajęte. Rozstawienia są ważone mieszanką dwóch
   modeli generatora przeciwnika: „wszystkie legalne rozstawienia równie prawdopodobne” oraz „statki
-  stawiane po kolei, każdy losowo spośród legalnych miejsc”. Gdy losowanie da mniej niż 20 próbek,
+  stawiane po kolei, każdy losowo spośród legalnych miejsc”, z wagą 60% dla drugiego modelu. Gdy losowanie da mniej niż 20 próbek,
   bot przechodzi na strategię zapasową `DensityScorer`: dokładne wyliczenie wszystkich rozstawień,
   jeśli zostało ich niewiele, a w przeciwnym razie gęstość możliwych pozycji statków.
 - **Rozstawienie.** Bot wybiera (w przybliżeniu) równomiernie losowe legalne rozstawienie całej floty:
-  200 kroków losowania Gibbsa, startując od rozstawienia stawianego statek po statku.
+  200 przebiegów losowania Gibbsa (w każdym przebiegu każdy statek jest losowany na nowo), startując od
+  rozstawienia stawianego statek po statku.
 - **Bezpieczeństwo.** Obliczenia mają twarde budżety czasu (100 ms na losowanie, 150 ms na dokładne
-  wyliczanie), więc ruch mieści się z zapasem w limicie 500 ms. Każdy wewnętrzny błąd kończy się
-  strzałem w losowe dostępne pole, więc bot nie wykonuje nieprawidłowych ruchów.
+  wyliczanie), więc ruch mieści się z zapasem w limicie 500 ms. Błąd w obliczaniu strzału kończy się
+  strzałem w losowe dostępne pole, a planer floty ma własną ścieżkę awaryjną, więc bot nie wykonuje
+  nieprawidłowych ruchów.
 
 ### Dlaczego ten bot
 
@@ -92,12 +94,12 @@ Pozostałe polecenia (argumenty przez `--args`):
 | opcja | polecenia | znaczenie |
 |---|---|---|
 | `--player1`, `--player2` | `run`, `simulate` | bot z listy `bots` (domyślnie `posterior-mix` i `probability`) |
-| `--seed N` | wszystkie | ziarno: ta sama wartość odtwarza identyczny wynik (domyślnie losowe) |
+| `--seed N` | wszystkie | ziarno: ta sama wartość odtwarza identyczny wynik (domyślnie losowe); zob. zastrzeżenie w sekcji *Jakość* |
 | `--timeout-ms MS` | `run`, `simulate` | limit czasu na ruch (domyślnie 500) |
 | `--out DIR` | `run` | katalog na log (domyślnie katalog projektu) |
 | `--games N` | `simulate`, `benchmark` | liczba gier albo flot na układ (domyślnie 1000) |
 | `--log-dir DIR` | `simulate` | zapisuje log każdej gry do tego katalogu (domyślnie bez logów) |
-| `--parallel N` | `simulate` | liczba gier naraz, wynik się nie zmienia (domyślnie 1; trzymaj wyraźnie poniżej liczby rdzeni) |
+| `--parallel N` | `simulate` | liczba gier naraz; ziarna wszystkich gier są losowane z góry, więc kolejność gier nie wpływa na wynik (domyślnie 1; trzymaj wyraźnie poniżej liczby rdzeni) |
 | `--shooters BOT,BOT` | `benchmark` | porównywane boty (domyślnie `posterior-mix,probability`) |
 | `--fleets FLEET,FLEET` | `benchmark` | układy flot: `uniform`, `sequential`, `planner` (domyślnie wszystkie) |
 
@@ -136,6 +138,7 @@ Silnik nie ufa botom:
 
 Decyzje tam, gdzie specyfikacja milczy:
 - wyjątek rzucony przez bota (także w `onShotResult`) liczy się jako nieprawidłowy ruch,
+- odpowiedź `null` od bota (możliwa w bocie napisanym w Javie) liczy się jako nieprawidłowy ruch,
 - nieprawidłowe ruchy nie trafiają do logu, bo format logu ich nie przewiduje.
 
 ## Jakość
@@ -149,4 +152,6 @@ Decyzje tam, gdzie specyfikacja milczy:
   (pełne partie z silnikiem w roli sędziego, brak nieprawidłowych ruchów, limit czasu) i architekturę
   pakietów.
 - Styl: oficjalne konwencje Kotlina, sprawdzane przez ktlint (`.editorconfig`).
-- Losowość jest wstrzykiwana (`Random` z ziarnem), więc partie i testy są powtarzalne.
+- Losowość jest wstrzykiwana (`Random` z ziarnem), więc partie i testy są powtarzalne. Wyjątek: boty
+  liczą w limicie czasu, więc na mocno obciążonej maszynie zdążą wylosować mniej i mogą wtedy oddać
+  inny strzał. Silnik i rozstawienia flot są powtarzalne zawsze.
