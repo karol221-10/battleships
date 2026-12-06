@@ -16,23 +16,22 @@ object SequentialFleetGenerator : FleetGenerator {
     override fun generate(random: Random): List<ShipPlacement> = generateIds(random).map(PlacementTable::placement)
 
     internal fun generateIds(random: Random): IntArray {
-        while (true) {
-            val ids = IntArray(FLEET_SIZES.size)
-            var blockedLo = 0L
-            var blockedHi = 0L
-            var complete = true
-            for ((index, size) in FLEET_SIZES.withIndex()) {
-                val id = pickLegal(PlacementTable.idsOfSize(size), blockedLo, blockedHi, random)
-                if (id < 0) {
-                    complete = false
-                    break
-                }
-                ids[index] = id
-                blockedLo = blockedLo or PlacementTable.zoneLo[id]
-                blockedHi = blockedHi or PlacementTable.zoneHi[id]
-            }
-            if (complete) return ids
+        while (true) tryGenerateIds(random)?.let { return it }
+    }
+
+    /** One attempt at a whole fleet; `null` when a ship has no legal placement left. */
+    private fun tryGenerateIds(random: Random): IntArray? {
+        val ids = IntArray(FLEET_SIZES.size)
+        var blockedLo = 0L
+        var blockedHi = 0L
+        for ((index, size) in FLEET_SIZES.withIndex()) {
+            val id = pickLegal(PlacementTable.idsOfSize(size), blockedLo, blockedHi, random)
+            if (id < 0) return null
+            ids[index] = id
+            blockedLo = blockedLo or PlacementTable.zoneLo[id]
+            blockedHi = blockedHi or PlacementTable.zoneHi[id]
         }
+        return ids
     }
 }
 

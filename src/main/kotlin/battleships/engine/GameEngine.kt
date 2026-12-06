@@ -76,23 +76,16 @@ class GameEngine(
             while (remaining.isNotEmpty()) {
                 val ownFleet = player.fleet.toList()
                 val sizes = remaining.toList()
-                when (val call = player.bot.call { placeShip(ownFleet, sizes) }) {
-                    is Completed -> {
-                        val ship = call.value
-                        val error = PlacementValidator.validate(ownFleet, sizes, ship)
-                        if (error != null) {
-                            invalidMove(id, error)
-                        } else {
-                            player.fleet += ship
-                            remaining.remove(ship.size)
-                            player.invalidStreak = 0
-                            listener.onEvent(GameEvent.ShipPlaced(id, ship))
-                        }
-                    }
-
-                    is Failed -> invalidMove(id, "placeShip threw ${call.error}", call.error)
-                    TimedOut -> throw Forfeit(id, EndReason.TIMEOUT)
+                val ship = ask(id, "placeShip") { placeShip(ownFleet, sizes) } ?: continue
+                val error = PlacementValidator.validate(ownFleet, sizes, ship)
+                if (error != null) {
+                    invalidMove(id, error)
+                    continue
                 }
+                player.fleet += ship
+                remaining.remove(ship.size)
+                player.invalidStreak = 0
+                listener.onEvent(GameEvent.ShipPlaced(id, ship))
             }
             player.board = TargetBoard(player.fleet)
         }
@@ -112,11 +105,7 @@ class GameEngine(
                 shooter.invalidStreak = 0
                 listener.onEvent(GameEvent.ShotResolved(shooterId, shot))
 
-                when (val call = shooter.bot.call { onShotResult(shot) }) {
-                    is Completed -> Unit
-                    is Failed -> invalidMove(shooterId, "onShotResult threw ${call.error}", call.error)
-                    TimedOut -> throw Forfeit(shooterId, EndReason.TIMEOUT)
-                }
+                ask(shooterId, "onShotResult") { onShotResult(shot) }
 
                 if (targetBoard.isFleetSunk) return Outcome(winner = shooterId, reason = EndReason.FLEET_SUNK)
                 shooterId = shooterId.opponent
@@ -127,21 +116,26 @@ class GameEngine(
             val player = players.getValue(id)
             while (true) {
                 val available = Rules.ALL_POSITIONS.filter { it !in player.firedAt }
-                when (val call = player.bot.call { chooseShot(available) }) {
-                    is Completed -> {
-                        val position = call.value
-                        when {
-                            !Rules.isOnBoard(position) -> invalidMove(id, "shot ${position.describe()} is off the board")
-                            position in player.firedAt -> invalidMove(id, "position ${position.describe()} was already shot")
-                            else -> return position
-                        }
-                    }
-
-                    is Failed -> invalidMove(id, "chooseShot threw ${call.error}", call.error)
-                    TimedOut -> throw Forfeit(id, EndReason.TIMEOUT)
+                val position = ask(id, "chooseShot") { chooseShot(available) } ?: continue
+                when {
+                    !Rules.isOnBoard(position) -> invalidMove(id, "shot ${position.describe()} is off the board")
+                    position in player.firedAt -> invalidMove(id, "position ${position.describe()} was already shot")
+                    else -> return position
                 }
             }
         }
+
+        /**
+         * Calls the bot and returns its answer, or `null` once the call has been recorded as an invalid move
+         * (it threw, or returned `null` despite the contract, which a bot compiled from Java can do).
+         * A timeout forfeits the game.
+         */
+        private fun <T> ask(id: PlayerId, operation: String, action: Bot.() -> T): T? =
+            when (val call = players.getValue(id).bot.call(action)) {
+                is Completed -> call.value ?: null.also { invalidMove(id, "$operation returned null") }
+                is Failed -> null.also { invalidMove(id, "$operation threw ${call.error}", call.error) }
+                TimedOut -> throw Forfeit(id, EndReason.TIMEOUT)
+            }
 
         private fun invalidMove(id: PlayerId, reason: String, cause: Throwable? = null) {
             val player = players.getValue(id)

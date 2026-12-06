@@ -138,6 +138,22 @@ class GameEngineTest {
     }
 
     @Test
+    fun `a null answer counts as an invalid move`() {
+        val nullShooter = object : Delegating() {
+            // A bot compiled from Java can return null; an erased cast lets Kotlin do the same.
+            @Suppress("UNCHECKED_CAST")
+            private fun <T> javaNull(): T = null as T
+
+            override fun chooseShot(availablePositions: List<Position>): Position = javaNull()
+        }
+        val result = play(nullShooter, RandomBot(Random(9)))
+
+        assertEquals(PlayerId.PLAYER_2, result.winner)
+        assertEquals(EndReason.INVALID_MOVES, result.reason)
+        assertEquals(3, result.summary(PlayerId.PLAYER_1).invalidMoves)
+    }
+
+    @Test
     fun `exceeding the time limit loses immediately`() {
         val slow = object : Delegating() {
             override fun chooseShot(availablePositions: List<Position>): Position {
